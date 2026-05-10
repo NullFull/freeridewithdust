@@ -1,0 +1,38 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-22.04
+    env:
+      GAE_PYTHONPATH: ${HOME}/.cache/google_appengine
+      PATH: $PATH:${HOME}/google-cloud-sdk/bin
+      PYTHONPATH: ${PYTHONPATH}:${GAE_PYTHONPATH}
+      CLOUDSDK_CORE_DISABLE_PROMPTS: 1
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.9'
+      - uses: actions/cache@v4
+        with:
+          path: $HOME/google-cloud-sdk/
+          key: ${{ runner.os }}-google-cloud-sdk
+      - run: |
+          if [ ! -d "${GAE_PYTHONPATH}" ]; then
+              python scripts/fetch_gae_sdk.py $(dirname "${GAE_PYTHONPATH}");
+            fi
+      - run: openssl aes-256-cbc -K $encrypted_45d1b36fa803_key -iv $encrypted_45d1b36fa803_iv -in credentials.tar.gz.enc -out credentials.tar.gz -d
+      - run: |
+          if [ ! -d ${HOME}/google-cloud-sdk ]; then
+               curl https://sdk.cloud.google.com | bash;
+            fi
+      - run: tar -xzf credentials.tar.gz
+      - run: mkdir -p lib
+      - run: gcloud auth activate-service-account --key-file client-secret.json
+      - run: gcloud -q preview app deploy app.yaml --promote
+      - run: python e2e_test.py
